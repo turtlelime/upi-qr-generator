@@ -1,0 +1,937 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>UPI Payment QR Code Generator</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Inter Font -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <!-- qrcode-generator library (supports pure SVG + Canvas rendering) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    /* Smooth transitions and custom print styles */
+    body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    }
+
+    /* Accessible focus ring enhancement */
+    :focus-visible {
+      outline: 2px solid #4f46e5;
+      outline-offset: 2px;
+    }
+
+    /* Hide non-printable UI when printing the payment card */
+    @media print {
+      body {
+        background: #ffffff !important;
+      }
+      .no-print {
+        display: none !important;
+      }
+      .print-only-container {
+        display: flex !important;
+        justify-content: center;
+        align-items: center;
+        width: 100% !important;
+        margin: 0 !important;
+        padding: 0 !important;
+      }
+      #previewCard {
+        box-shadow: none !important;
+        border: 2px solid #e2e8f0 !important;
+        max-width: 420px !important;
+        width: 100% !important;
+        margin: 0 auto !important;
+        page-break-inside: avoid;
+      }
+      @page {
+        margin: 12mm;
+      }
+    }
+
+    /* Toast animation */
+    @keyframes slideUp {
+      from {
+        opacity: 0;
+        transform: translate(-50%, 16px);
+      }
+      to {
+        opacity: 1;
+        transform: translate(-50%, 0);
+      }
+    }
+    .toast-animate {
+      animation: slideUp 0.25s ease-out forwards;
+    }
+
+    /* Custom QR wrapper to ensure crisp rendering */
+    #qrContainer svg {
+      display: block;
+      max-width: 100%;
+      height: auto;
+      border-radius: 0.5rem;
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 min-h-screen flex flex-col">
+
+  <!-- Header -->
+  <header class="no-print bg-white border-b border-slate-200 sticky top-0 z-20">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-indigo-600 text-white flex items-center justify-center shadow-sm shrink-0">
+          <!-- UPI QR Logo Icon (inline SVG) -->
+          <svg xmlns="http://www.w3.org/2000/svg" class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M3 3h6v6H3V3zm12 0h6v6h-6V3zM3 15h6v6H3v-6zm13 0h2v2h-2v-2zm3 0h2v2h-2v-2zm-3 3h2v3h-2v-3zm3 2h2v1h-2v-1zm-6-5h2v6h-2v-6z" />
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-lg sm:text-xl font-bold tracking-tight text-slate-900">UPI Payment QR Code Generator</h1>
+          <p class="text-xs sm:text-sm text-slate-500">Create standard scannable <code class="bg-slate-100 px-1 py-0.5 rounded text-slate-700">upi://pay</code> QR codes instantly in your browser</p>
+        </div>
+      </div>
+      <div class="flex items-center gap-2 text-xs font-medium text-emerald-700 bg-emerald-50 border border-emerald-200 px-3 py-1.5 rounded-full self-start sm:self-auto">
+        <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 11c0 1.657-1.343 3-3 3s-3-1.343-3-3 1.343-3 3-3 3 1.343 3 3zm0 0v2m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+        </svg>
+        <span>100% Client-Side & Private</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <main class="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8">
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
+
+      <!-- Left Column: Input Form & Customization -->
+      <section class="no-print lg:col-span-7 space-y-6" aria-label="Payment details and customization">
+
+        <!-- Payment Details Card -->
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-6">
+          <div class="flex flex-wrap items-center justify-between gap-3 mb-5">
+            <h2 class="text-base font-semibold text-slate-900">Payment Details</h2>
+            <div class="flex items-center gap-2">
+              <button
+                type="button"
+                id="btnSample"
+                class="text-xs font-medium px-3 py-1.5 rounded-lg bg-indigo-50 text-indigo-700 hover:bg-indigo-100 border border-indigo-200 transition"
+              >
+                Load Sample
+              </button>
+              <button
+                type="button"
+                id="btnClear"
+                class="text-xs font-medium px-3 py-1.5 rounded-lg bg-slate-100 text-slate-700 hover:bg-slate-200 border border-slate-200 transition"
+              >
+                Clear
+              </button>
+              <button
+                type="button"
+                id="btnReset"
+                class="text-xs font-medium px-3 py-1.5 rounded-lg bg-white text-slate-600 hover:bg-slate-50 border border-slate-300 transition"
+              >
+                Reset All
+              </button>
+            </div>
+          </div>
+
+          <form id="upiForm" class="space-y-4" novalidate>
+            <!-- UPI ID / VPA -->
+            <div>
+              <label for="upiId" class="block text-sm font-medium text-slate-700 mb-1">
+                UPI ID / VPA <span class="text-rose-500" aria-hidden="true">*</span>
+              </label>
+              <div class="relative">
+                <input
+                  type="text"
+                  id="upiId"
+                  name="upiId"
+                  autocomplete="off"
+                  spellcheck="false"
+                  placeholder="e.g., yourname@okicici or merchant@upi"
+                  class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 transition"
+                  aria-describedby="upiIdHelp upiIdError"
+                  required
+                />
+              </div>
+              <p id="upiIdError" class="hidden mt-1.5 text-xs font-medium text-rose-600" role="alert"></p>
+              <p id="upiIdHelp" class="mt-1 text-xs text-slate-500">Format: <code class="bg-slate-100 px-1 rounded">handle@bank</code> (e.g., name@ybl, store@paytm, user@okaxis).</p>
+            </div>
+
+            <!-- Payee Name -->
+            <div>
+              <label for="payeeName" class="block text-sm font-medium text-slate-700 mb-1">
+                Payee Name <span class="text-rose-500" aria-hidden="true">*</span>
+              </label>
+              <input
+                type="text"
+                id="payeeName"
+                name="payeeName"
+                autocomplete="off"
+                maxlength="60"
+                placeholder="e.g., Aarav Patel or Sunrise Tea Stall"
+                class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 transition"
+                aria-describedby="payeeNameError"
+                required
+              />
+              <p id="payeeNameError" class="hidden mt-1.5 text-xs font-medium text-rose-600" role="alert"></p>
+            </div>
+
+            <!-- Amount & Transaction Note Grid -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <!-- Amount (INR) -->
+              <div>
+                <label for="amount" class="block text-sm font-medium text-slate-700 mb-1">
+                  Amount in INR <span class="text-xs font-normal text-slate-400">(optional)</span>
+                </label>
+                <div class="relative">
+                  <span class="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-500 text-sm font-semibold">₹</span>
+                  <input
+                    type="number"
+                    id="amount"
+                    name="amount"
+                    min="0.01"
+                    max="100000"
+                    step="0.01"
+                    inputmode="decimal"
+                    placeholder="e.g., 250.00"
+                    class="w-full rounded-xl border border-slate-300 pl-8 pr-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 transition"
+                    aria-describedby="amountError amountHelp"
+                  />
+                </div>
+                <p id="amountError" class="hidden mt-1.5 text-xs font-medium text-rose-600" role="alert"></p>
+                <p id="amountHelp" class="mt-1 text-xs text-slate-500">Leave blank so payer can enter any amount.</p>
+              </div>
+
+              <!-- Transaction Note -->
+              <div>
+                <label for="note" class="block text-sm font-medium text-slate-700 mb-1">
+                  Transaction Note <span class="text-xs font-normal text-slate-400">(optional)</span>
+                </label>
+                <input
+                  type="text"
+                  id="note"
+                  name="note"
+                  maxlength="50"
+                  placeholder="e.g., Invoice #104 or Order payment"
+                  class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 transition"
+                  aria-describedby="noteHelp"
+                />
+                <p id="noteHelp" class="mt-1 text-xs text-slate-500">Short reference shown in the payer's UPI app.</p>
+              </div>
+            </div>
+          </form>
+        </div>
+
+        <!-- QR & Card Customization Card -->
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-6 space-y-5">
+          <h2 class="text-base font-semibold text-slate-900">Appearance & Payment Card</h2>
+
+          <!-- Size Slider -->
+          <div>
+            <div class="flex items-center justify-between mb-1.5">
+              <label for="qrSize" class="text-sm font-medium text-slate-700">Download Resolution / Size</label>
+              <span id="qrSizeValue" class="text-xs font-semibold text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded-md">320 × 320 px</span>
+            </div>
+            <input
+              type="range"
+              id="qrSize"
+              min="200"
+              max="600"
+              step="20"
+              value="320"
+              class="w-full accent-indigo-600 cursor-pointer"
+            />
+            <div class="flex justify-between text-[11px] text-slate-400 mt-1">
+              <span>200 px (Small)</span>
+              <span>400 px (Medium)</span>
+              <span>600 px (Large)</span>
+            </div>
+          </div>
+
+          <!-- Colors -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label for="fgColor" class="block text-sm font-medium text-slate-700 mb-1.5">QR Foreground Color</label>
+              <div class="flex items-center gap-2.5">
+                <input
+                  type="color"
+                  id="fgColor"
+                  value="#0f172a"
+                  class="w-10 h-10 rounded-lg border border-slate-300 cursor-pointer p-0.5 bg-white"
+                />
+                <input
+                  type="text"
+                  id="fgColorHex"
+                  value="#0f172a"
+                  maxlength="7"
+                  aria-label="Foreground hex color"
+                  class="flex-1 rounded-lg border border-slate-300 px-3 py-2 text-xs font-mono uppercase text-slate-700"
+                />
+              </div>
+            </div>
+            <div>
+              <label for="bgColor" class="block text-sm font-medium text-slate-700 mb-1.5">QR Background Color</label>
+              <div class="flex items-center gap-2.5">
+                <input
+                  type="color"
+                  id="bgColor"
+                  value="#ffffff"
+                  class="w-10 h-10 rounded-lg border border-slate-300 cursor-pointer p-0.5 bg-white"
+                />
+                <input
+                  type="text"
+                  id="bgColorHex"
+                  value="#ffffff"
+                  maxlength="7"
+                  aria-label="Background hex color"
+                  class="flex-1 rounded-lg border border-slate-300 px-3 py-2 text-xs font-mono uppercase text-slate-700"
+                />
+              </div>
+            </div>
+          </div>
+
+          <!-- Quick Color Presets -->
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="text-xs text-slate-500 mr-1">Presets:</span>
+            <button type="button" data-fg="#0f172a" data-bg="#ffffff" class="preset-btn text-xs px-2.5 py-1 rounded-full border border-slate-200 hover:border-indigo-400 bg-white text-slate-700 flex items-center gap-1.5 transition">
+              <span class="w-2.5 h-2.5 rounded-full bg-slate-900"></span> Classic
+            </button>
+            <button type="button" data-fg="#312e81" data-bg="#eef2ff" class="preset-btn text-xs px-2.5 py-1 rounded-full border border-slate-200 hover:border-indigo-400 bg-white text-slate-700 flex items-center gap-1.5 transition">
+              <span class="w-2.5 h-2.5 rounded-full bg-indigo-900"></span> Indigo
+            </button>
+            <button type="button" data-fg="#064e3b" data-bg="#ecfdf5" class="preset-btn text-xs px-2.5 py-1 rounded-full border border-slate-200 hover:border-indigo-400 bg-white text-slate-700 flex items-center gap-1.5 transition">
+              <span class="w-2.5 h-2.5 rounded-full bg-emerald-900"></span> Emerald
+            </button>
+            <button type="button" data-fg="#7c2d12" data-bg="#fff7ed" class="preset-btn text-xs px-2.5 py-1 rounded-full border border-slate-200 hover:border-indigo-400 bg-white text-slate-700 flex items-center gap-1.5 transition">
+              <span class="w-2.5 h-2.5 rounded-full bg-orange-900"></span> Warm
+            </button>
+          </div>
+
+          <!-- Contrast Warning -->
+          <p id="contrastWarning" class="hidden text-xs font-medium text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
+            Low contrast detected between foreground and background colors. UPI apps scan best with dark QR dots on a light background.
+          </p>
+
+          <!-- Printable Card Toggle -->
+          <div class="pt-2 border-t border-slate-100 flex items-center justify-between gap-4">
+            <div>
+              <label for="cardModeToggle" class="text-sm font-medium text-slate-800 block cursor-pointer">Show Printable Payment Card</label>
+              <span class="text-xs text-slate-500">Displays payee name, UPI ID, and amount around the QR for printing or desk display.</span>
+            </div>
+            <label class="relative inline-flex items-center cursor-pointer shrink-0">
+              <input type="checkbox" id="cardModeToggle" class="sr-only peer" checked />
+              <div class="w-11 h-6 bg-slate-200 peer-focus:outline-none peer-focus:ring-2 peer-focus:ring-indigo-300 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-indigo-600"></div>
+            </label>
+          </div>
+        </div>
+
+        <!-- Generated Payload Box -->
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-6">
+          <div class="flex items-center justify-between gap-2 mb-2">
+            <h2 class="text-sm font-semibold text-slate-900">UPI Payment Payload (<code class="text-indigo-600">upi://pay</code>)</h2>
+            <button
+              type="button"
+              id="btnCopyLink"
+              class="text-xs font-medium px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 transition disabled:opacity-40 disabled:cursor-not-allowed"
+            >
+              Copy Payment Link
+            </button>
+          </div>
+          <div class="bg-slate-900 text-slate-100 rounded-xl p-3 font-mono text-xs break-all select-all" id="payloadDisplay">
+            Enter a valid UPI ID and Payee Name to generate payload...
+          </div>
+        </div>
+      </section>
+
+      <!-- Right Column: Live QR Preview & Actions -->
+      <section class="print-only-container lg:col-span-5 lg:sticky lg:top-24 space-y-5" aria-label="Live QR code preview and download actions">
+
+        <!-- Printable Payment Card Container -->
+        <div id="previewCard" class="bg-white rounded-2xl border border-slate-200 shadow-md overflow-hidden w-full transition-all">
+          <!-- Card Header (visible in Card Mode) -->
+          <div id="cardHeader" class="bg-gradient-to-r from-indigo-600 to-violet-600 text-white px-5 py-4 text-center">
+            <p class="text-[11px] uppercase tracking-widest font-semibold text-indigo-100 mb-0.5">Scan & Pay with Any UPI App</p>
+            <h3 id="cardPayeeName" class="text-lg sm:text-xl font-bold truncate">Payee Name</h3>
+          </div>
+
+          <!-- QR Area -->
+          <div class="p-6 flex flex-col items-center justify-center">
+            <div id="qrBox" class="p-3 rounded-xl border border-slate-200 bg-white shadow-inner flex items-center justify-center min-h-[240px] min-w-[240px] max-w-full">
+              <!-- Live QR SVG gets injected here -->
+              <div id="qrContainer" class="flex items-center justify-center"></div>
+              <!-- Empty / Invalid State Placeholder -->
+              <div id="qrPlaceholder" class="text-center px-4 py-8 text-slate-400">
+                <svg xmlns="http://www.w3.org/2000/svg" class="w-12 h-12 mx-auto mb-2 text-slate-300" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M3 3h6v6H3V3zm12 0h6v6h-6V3zM3 15h6v6H3v-6zm13 0h2v2h-2v-2zm3 0h2v2h-2v-2zm-3 3h2v3h-2v-3zm3 2h2v1h-2v-1zm-6-5h2v6h-2v-6z" />
+                </svg>
+                <p class="text-xs font-medium text-slate-500">Enter a valid UPI ID & Payee Name<br/>to generate your QR code</p>
+              </div>
+            </div>
+
+            <!-- Card Details Footer (visible in Card Mode) -->
+            <div id="cardDetails" class="mt-5 w-full text-center space-y-2">
+              <div class="inline-flex items-center gap-1.5 bg-slate-100 text-slate-800 px-3 py-1 rounded-full text-xs sm:text-sm font-medium border border-slate-200 max-w-full">
+                <span class="text-slate-500 shrink-0">UPI ID:</span>
+                <span id="cardUpiId" class="font-mono font-semibold truncate">name@bank</span>
+              </div>
+
+              <div id="cardAmountRow" class="hidden pt-1">
+                <span class="inline-flex items-center gap-1 bg-emerald-50 text-emerald-800 border border-emerald-200 px-3.5 py-1 rounded-full text-sm font-bold">
+                  Amount: <span id="cardAmount">₹0.00</span>
+                </span>
+              </div>
+
+              <p id="cardNoteRow" class="hidden text-xs text-slate-500 italic truncate px-2"></p>
+
+              <!-- Supported Apps Strip -->
+              <div class="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-[11px] font-medium text-slate-400">
+                <span>GPay</span>
+                <span>•</span>
+                <span>PhonePe</span>
+                <span>•</span>
+                <span>Paytm</span>
+                <span>•</span>
+                <span>BHIM</span>
+                <span>•</span>
+                <span>CRED</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Download & Utility Actions -->
+        <div class="no-print bg-white rounded-2xl border border-slate-200 shadow-sm p-4 space-y-3">
+          <div class="grid grid-cols-3 gap-2.5">
+            <button
+              type="button"
+              id="btnDownloadPNG"
+              class="flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-semibold shadow-sm transition disabled:opacity-40 disabled:cursor-not-allowed"
+            >
+              PNG
+            </button>
+            <button
+              type="button"
+              id="btnDownloadJPG"
+              class="flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-xs sm:text-sm font-semibold shadow-sm transition disabled:opacity-40 disabled:cursor-not-allowed"
+            >
+              JPG
+            </button>
+            <button
+              type="button"
+              id="btnDownloadSVG"
+              class="flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl bg-white hover:bg-slate-50 text-slate-800 border border-slate-300 text-xs sm:text-sm font-semibold transition disabled:opacity-40 disabled:cursor-not-allowed"
+            >
+              SVG
+            </button>
+          </div>
+
+          <div class="grid grid-cols-2 gap-2.5">
+            <button
+              type="button"
+              id="btnCopyUpi"
+              class="flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs sm:text-sm font-medium transition disabled:opacity-40 disabled:cursor-not-allowed"
+            >
+              Copy UPI ID
+            </button>
+            <button
+              type="button"
+              id="btnPrintCard"
+              class="flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs sm:text-sm font-semibold transition disabled:opacity-40 disabled:cursor-not-allowed"
+            >
+              Print Card
+            </button>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- How to Use & Privacy Note -->
+    <section class="no-print mt-10 grid grid-cols-1 md:grid-cols-2 gap-6" aria-label="How to use and privacy information">
+      <div class="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-sm">
+        <h2 class="text-base font-semibold text-slate-900 mb-3">How to Use</h2>
+        <ol class="list-decimal list-inside space-y-2 text-sm text-slate-600">
+          <li>Enter your valid <strong>UPI ID / VPA</strong> (e.g., <code class="bg-slate-100 px-1 rounded">name@okaxis</code>) and <strong>Payee Name</strong>.</li>
+          <li>Optionally add a fixed <strong>Amount (INR)</strong> and a short <strong>Transaction Note</strong>.</li>
+          <li>Test-scan the live QR code with GPay, PhonePe, Paytm, or BHIM to confirm details before sharing.</li>
+          <li>Customize the size and colors, then download as <strong>PNG</strong>, <strong>JPG</strong>, or <strong>SVG</strong>, or click <strong>Print Card</strong> for a desk display.</li>
+        </ol>
+      </div>
+
+      <div class="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-sm">
+        <h2 class="text-base font-semibold text-slate-900 mb-3">Privacy Note</h2>
+        <p class="text-sm text-slate-600 leading-relaxed mb-3">
+          This tool runs <strong>100% locally in your browser</strong>. No backend server, sign-up, analytics, or payment processing is involved. Your UPI ID, name, amount, and notes never leave your device.
+        </p>
+        <p class="text-xs text-slate-500">
+          Tip: Always keep high contrast (dark QR dots on a light background) so every camera and UPI app can scan the code quickly.
+        </p>
+      </div>
+    </section>
+  </main>
+
+  <!-- Toast Notification (replaces alert) -->
+  <div
+    id="toast"
+    role="status"
+    aria-live="polite"
+    class="hidden fixed bottom-6 left-1/2 -translate-x-1/2 z-50 bg-slate-900 text-white text-sm font-medium px-4 py-2.5 rounded-xl shadow-lg toast-animate"
+  ></div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // --- DOM Element References ---
+      const els = {
+        upiId: document.getElementById('upiId'),
+        payeeName: document.getElementById('payeeName'),
+        amount: document.getElementById('amount'),
+        note: document.getElementById('note'),
+        upiIdError: document.getElementById('upiIdError'),
+        payeeNameError: document.getElementById('payeeNameError'),
+        amountError: document.getElementById('amountError'),
+        qrSize: document.getElementById('qrSize'),
+        qrSizeValue: document.getElementById('qrSizeValue'),
+        fgColor: document.getElementById('fgColor'),
+        fgColorHex: document.getElementById('fgColorHex'),
+        bgColor: document.getElementById('bgColor'),
+        bgColorHex: document.getElementById('bgColorHex'),
+        contrastWarning: document.getElementById('contrastWarning'),
+        cardModeToggle: document.getElementById('cardModeToggle'),
+        cardHeader: document.getElementById('cardHeader'),
+        cardDetails: document.getElementById('cardDetails'),
+        cardPayeeName: document.getElementById('cardPayeeName'),
+        cardUpiId: document.getElementById('cardUpiId'),
+        cardAmountRow: document.getElementById('cardAmountRow'),
+        cardAmount: document.getElementById('cardAmount'),
+        cardNoteRow: document.getElementById('cardNoteRow'),
+        qrContainer: document.getElementById('qrContainer'),
+        qrPlaceholder: document.getElementById('qrPlaceholder'),
+        qrBox: document.getElementById('qrBox'),
+        payloadDisplay: document.getElementById('payloadDisplay'),
+        btnSample: document.getElementById('btnSample'),
+        btnClear: document.getElementById('btnClear'),
+        btnReset: document.getElementById('btnReset'),
+        btnDownloadPNG: document.getElementById('btnDownloadPNG'),
+        btnDownloadJPG: document.getElementById('btnDownloadJPG'),
+        btnDownloadSVG: document.getElementById('btnDownloadSVG'),
+        btnCopyUpi: document.getElementById('btnCopyUpi'),
+        btnCopyLink: document.getElementById('btnCopyLink'),
+        btnPrintCard: document.getElementById('btnPrintCard'),
+        toast: document.getElementById('toast'),
+      };
+
+      // --- State ---
+      let currentPayload = '';
+      let currentQrInstance = null;
+      let toastTimer = null;
+
+      // Standard UPI VPA regex: localpart@handle (letters, digits, dots, underscores, hyphens)
+      const VPA_REGEX = /^[a-zA-Z0-9._-]{2,256}@[a-zA-Z][a-zA-Z0-9.-]{1,64}$/;
+      const HEX_REGEX = /^#[0-9a-fA-F]{6}$/;
+
+      // --- Helpers ---
+      function showToast(message) {
+        clearTimeout(toastTimer);
+        els.toast.textContent = message;
+        els.toast.classList.remove('hidden');
+        toastTimer = setTimeout(() => {
+          els.toast.classList.add('hidden');
+        }, 2600);
+      }
+
+      // Copy text safely using execCommand fallback (works inside sandboxed iframes)
+      function copyText(text, successMsg) {
+        if (!text) return;
+        const textarea = document.createElement('textarea');
+        textarea.value = text;
+        textarea.setAttribute('readonly', '');
+        textarea.style.position = 'fixed';
+        textarea.style.left = '-9999px';
+        document.body.appendChild(textarea);
+        textarea.select();
+        try {
+          const ok = document.execCommand('copy');
+          if (ok) {
+            showToast(successMsg);
+          } else {
+            showToast('Copy failed. Please copy manually.');
+          }
+        } catch (err) {
+          showToast('Copy failed. Please copy manually.');
+        } finally {
+          document.body.removeChild(textarea);
+        }
+      }
+
+      // Relative luminance for contrast check
+      function getLuminance(hex) {
+        const clean = hex.replace('#', '');
+        const r = parseInt(clean.substring(0, 2), 16) / 255;
+        const g = parseInt(clean.substring(2, 4), 16) / 255;
+        const b = parseInt(clean.substring(4, 6), 16) / 255;
+        const toLinear = (c) => (c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4));
+        return 0.2126 * toLinear(r) + 0.7152 * toLinear(g) + 0.0722 * toLinear(b);
+      }
+
+      function checkContrast(fg, bg) {
+        if (!HEX_REGEX.test(fg) || !HEX_REGEX.test(bg)) return;
+        const l1 = getLuminance(fg);
+        const l2 = getLuminance(bg);
+        const ratio = (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+        els.contrastWarning.classList.toggle('hidden', ratio >= 3.0);
+      }
+
+      // Validate inputs and display inline messages
+      function validateInputs() {
+        const pa = els.upiId.value.trim();
+        const pn = els.payeeName.value.trim();
+        const amRaw = els.amount.value.trim();
+        const tn = els.note.value.trim();
+
+        let valid = true;
+
+        // UPI ID check
+        if (!pa) {
+          els.upiIdError.textContent = '';
+          els.upiIdError.classList.add('hidden');
+          valid = false;
+        } else if (!VPA_REGEX.test(pa)) {
+          els.upiIdError.textContent = 'Enter a valid UPI ID (e.g., username@okicici or shop@ybl).';
+          els.upiIdError.classList.remove('hidden');
+          valid = false;
+        } else {
+          els.upiIdError.textContent = '';
+          els.upiIdError.classList.add('hidden');
+        }
+
+        // Payee Name check
+        if (!pn) {
+          els.payeeNameError.textContent = '';
+          els.payeeNameError.classList.add('hidden');
+          valid = false;
+        } else {
+          els.payeeNameError.textContent = '';
+          els.payeeNameError.classList.add('hidden');
+        }
+
+        // Amount check (optional)
+        let amFormatted = '';
+        if (amRaw !== '') {
+          const num = Number(amRaw);
+          if (isNaN(num) || num <= 0) {
+            els.amountError.textContent = 'Amount must be greater than ₹0.';
+            els.amountError.classList.remove('hidden');
+            valid = false;
+          } else if (num > 100000) {
+            els.amountError.textContent = 'Standard UPI limit is ₹1,00,000 per transaction.';
+            els.amountError.classList.remove('hidden');
+            valid = false;
+          } else {
+            els.amountError.textContent = '';
+            els.amountError.classList.add('hidden');
+            amFormatted = num.toFixed(2);
+          }
+        } else {
+          els.amountError.textContent = '';
+          els.amountError.classList.add('hidden');
+        }
+
+        return { valid, pa, pn, am: amFormatted, tn };
+      }
+
+      // Build standard NPCI upi://pay URI with proper URL encoding
+      function buildUpiPayload({ pa, pn, am, tn }) {
+        const params = [];
+        params.push('pa=' + encodeURIComponent(pa));
+        params.push('pn=' + encodeURIComponent(pn));
+        if (am) params.push('am=' + encodeURIComponent(am));
+        params.push('cu=INR');
+        if (tn) params.push('tn=' + encodeURIComponent(tn));
+        return 'upi://pay?' + params.join('&');
+      }
+
+      // Generate crisp SVG string from qrcode-generator instance
+      function generateSvgString(qr, size, fg, bg) {
+        const count = qr.getModuleCount();
+        const quietZone = 4; // 4-module quiet zone recommended for reliable scanning
+        const totalModules = count + quietZone * 2;
+
+        let pathData = '';
+        for (let row = 0; row < count; row++) {
+          for (let col = 0; col < count; col++) {
+            if (qr.isDark(row, col)) {
+              const x = col + quietZone;
+              const y = row + quietZone;
+              pathData += `M${x},${y}h1v1h-1z`;
+            }
+          }
+        }
+
+        return [
+          `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 ${totalModules} ${totalModules}" shape-rendering="crispEdges">`,
+          `<rect width="${totalModules}" height="${totalModules}" fill="${bg}" />`,
+          `<path d="${pathData}" fill="${fg}" />`,
+          `</svg>`,
+        ].join('');
+      }
+
+      // Render QR & update card preview
+      function updatePreview() {
+        const { valid, pa, pn, am, tn } = validateInputs();
+        const fg = HEX_REGEX.test(els.fgColorHex.value) ? els.fgColorHex.value : '#0f172a';
+        const bg = HEX_REGEX.test(els.bgColorHex.value) ? els.bgColorHex.value : '#ffffff';
+        const size = parseInt(els.qrSize.value, 10) || 320;
+
+        els.qrSizeValue.textContent = `${size} × ${size} px`;
+        checkContrast(fg, bg);
+
+        // Card Mode visibility
+        const showCard = els.cardModeToggle.checked;
+        els.cardHeader.classList.toggle('hidden', !showCard);
+        els.cardDetails.classList.toggle('hidden', !showCard);
+
+        // Update Card Labels
+        els.cardPayeeName.textContent = pn || 'Payee Name';
+        els.cardUpiId.textContent = pa || 'name@bank';
+        if (am) {
+          els.cardAmount.textContent = '₹' + am;
+          els.cardAmountRow.classList.remove('hidden');
+        } else {
+          els.cardAmountRow.classList.add('hidden');
+        }
+        if (tn) {
+          els.cardNoteRow.textContent = `"${tn}"`;
+          els.cardNoteRow.classList.remove('hidden');
+        } else {
+          els.cardNoteRow.classList.add('hidden');
+        }
+
+        // Toggle action buttons
+        const actionBtns = [
+          els.btnDownloadPNG,
+          els.btnDownloadJPG,
+          els.btnDownloadSVG,
+          els.btnCopyUpi,
+          els.btnCopyLink,
+          els.btnPrintCard,
+        ];
+
+        if (!valid) {
+          currentPayload = '';
+          currentQrInstance = null;
+          els.qrContainer.innerHTML = '';
+          els.qrPlaceholder.classList.remove('hidden');
+          els.qrBox.style.backgroundColor = '#ffffff';
+          els.payloadDisplay.textContent = 'Enter a valid UPI ID and Payee Name to generate payload...';
+          actionBtns.forEach((b) => (b.disabled = true));
+          return;
+        }
+
+        // Build valid payload
+        currentPayload = buildUpiPayload({ pa, pn, am, tn });
+        els.payloadDisplay.textContent = currentPayload;
+
+        try {
+          // Type 0 = auto size, 'M' = Medium error correction (15%)
+          const qr = qrcode(0, 'M');
+          qr.addData(currentPayload);
+          qr.make();
+          currentQrInstance = qr;
+
+          const previewSize = Math.min(size, 260);
+          els.qrContainer.innerHTML = generateSvgString(qr, previewSize, fg, bg);
+          els.qrBox.style.backgroundColor = bg;
+          els.qrPlaceholder.classList.add('hidden');
+          actionBtns.forEach((b) => (b.disabled = false));
+        } catch (err) {
+          els.qrContainer.innerHTML = '';
+          els.qrPlaceholder.classList.remove('hidden');
+          showToast('Could not generate QR code. Shorten your note or check input.');
+          actionBtns.forEach((b) => (b.disabled = true));
+        }
+      }
+
+      // Download helpers
+      function getFileBaseName() {
+        const cleanName = (els.payeeName.value.trim() || 'upi-payment')
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, '-')
+          .replace(/^-|-$/g, '');
+        return `${cleanName || 'upi-payment'}-qr`;
+      }
+
+      function triggerDownload(url, filename) {
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+      }
+
+      function downloadSVG() {
+        if (!currentQrInstance) return;
+        const size = parseInt(els.qrSize.value, 10) || 320;
+        const fg = HEX_REGEX.test(els.fgColorHex.value) ? els.fgColorHex.value : '#0f172a';
+        const bg = HEX_REGEX.test(els.bgColorHex.value) ? els.bgColorHex.value : '#ffffff';
+        const svgStr = generateSvgString(currentQrInstance, size, fg, bg);
+        const blob = new Blob([svgStr], { type: 'image/svg+xml;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        triggerDownload(url, `${getFileBaseName()}.svg`);
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        showToast('SVG downloaded!');
+      }
+
+      function downloadRaster(format) {
+        if (!currentQrInstance) return;
+        const size = parseInt(els.qrSize.value, 10) || 320;
+        const fg = HEX_REGEX.test(els.fgColorHex.value) ? els.fgColorHex.value : '#0f172a';
+        const bg = HEX_REGEX.test(els.bgColorHex.value) ? els.bgColorHex.value : '#ffffff';
+
+        const count = currentQrInstance.getModuleCount();
+        const quietZone = 4;
+        const totalModules = count + quietZone * 2;
+        const cellSize = size / totalModules;
+
+        const canvas = document.createElement('canvas');
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext('2d');
+
+        // Fill background (ensures JPG never has a black background)
+        ctx.fillStyle = bg;
+        ctx.fillRect(0, 0, size, size);
+
+        // Draw dark modules
+        ctx.fillStyle = fg;
+        for (let row = 0; row < count; row++) {
+          for (let col = 0; col < count; col++) {
+            if (currentQrInstance.isDark(row, col)) {
+              const x = Math.floor((col + quietZone) * cellSize);
+              const y = Math.floor((row + quietZone) * cellSize);
+              const w = Math.ceil((col + quietZone + 1) * cellSize) - x;
+              const h = Math.ceil((row + quietZone + 1) * cellSize) - y;
+              ctx.fillRect(x, y, w, h);
+            }
+          }
+        }
+
+        const mime = format === 'jpg' ? 'image/jpeg' : 'image/png';
+        const dataUrl = canvas.toDataURL(mime, 0.95);
+        triggerDownload(dataUrl, `${getFileBaseName()}.${format}`);
+        showToast(`${format.toUpperCase()} downloaded!`);
+      }
+
+      // --- Event Listeners ---
+      [els.upiId, els.payeeName, els.amount, els.note, els.qrSize, els.cardModeToggle].forEach((el) => {
+        el.addEventListener('input', updatePreview);
+        el.addEventListener('change', updatePreview);
+      });
+
+      // Color pickers synced with hex inputs
+      els.fgColor.addEventListener('input', (e) => {
+        els.fgColorHex.value = e.target.value;
+        updatePreview();
+      });
+      els.fgColorHex.addEventListener('input', (e) => {
+        if (HEX_REGEX.test(e.target.value)) {
+          els.fgColor.value = e.target.value;
+          updatePreview();
+        }
+      });
+
+      els.bgColor.addEventListener('input', (e) => {
+        els.bgColorHex.value = e.target.value;
+        updatePreview();
+      });
+      els.bgColorHex.addEventListener('input', (e) => {
+        if (HEX_REGEX.test(e.target.value)) {
+          els.bgColor.value = e.target.value;
+          updatePreview();
+        }
+      });
+
+      // Color presets
+      document.querySelectorAll('.preset-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const fg = btn.dataset.fg;
+          const bg = btn.dataset.bg;
+          els.fgColor.value = fg;
+          els.fgColorHex.value = fg;
+          els.bgColor.value = bg;
+          els.bgColorHex.value = bg;
+          updatePreview();
+        });
+      });
+
+      // Sample / Clear / Reset
+      els.btnSample.addEventListener('click', () => {
+        els.upiId.value = 'sunrisecafe@okicici';
+        els.payeeName.value = 'Sunrise Cafe';
+        els.amount.value = '150.00';
+        els.note.value = 'Order #42';
+        updatePreview();
+        showToast('Sample payment details loaded.');
+      });
+
+      els.btnClear.addEventListener('click', () => {
+        els.upiId.value = '';
+        els.payeeName.value = '';
+        els.amount.value = '';
+        els.note.value = '';
+        updatePreview();
+        els.upiId.focus();
+      });
+
+      els.btnReset.addEventListener('click', () => {
+        els.upiId.value = '';
+        els.payeeName.value = '';
+        els.amount.value = '';
+        els.note.value = '';
+        els.qrSize.value = '320';
+        els.fgColor.value = '#0f172a';
+        els.fgColorHex.value = '#0f172a';
+        els.bgColor.value = '#ffffff';
+        els.bgColorHex.value = '#ffffff';
+        els.cardModeToggle.checked = true;
+        updatePreview();
+        showToast('All settings reset.');
+      });
+
+      // Downloads & Copy & Print
+      els.btnDownloadPNG.addEventListener('click', () => downloadRaster('png'));
+      els.btnDownloadJPG.addEventListener('click', () => downloadRaster('jpg'));
+      els.btnDownloadSVG.addEventListener('click', downloadSVG);
+      els.btnCopyUpi.addEventListener('click', () => copyText(els.upiId.value.trim(), 'UPI ID copied!'));
+      els.btnCopyLink.addEventListener('click', () => copyText(currentPayload, 'UPI payment link copied!'));
+      els.btnPrintCard.addEventListener('click', () => {
+        if (!els.cardModeToggle.checked) {
+          els.cardModeToggle.checked = true;
+          updatePreview();
+        }
+        window.print();
+      });
+
+      // Initialize preview on load
+      window.addEventListener('DOMContentLoaded', updatePreview);
+    })();
+  </script>
+</body>
+</html>
